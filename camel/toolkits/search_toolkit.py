@@ -888,12 +888,6 @@ class SearchToolkit(BaseToolkit):
         except requests.exceptions.Timeout as e:
             logger.warning(f"You.com search timed out: {e!s}")
             return [{"error": f"You.com search timed out: {e!s}"}]
-        except requests.exceptions.HTTPError as e:
-            status = (
-                e.response.status_code if e.response is not None else "unknown"
-            )
-            logger.warning(f"You.com search HTTP error {status}: {e!s}")
-            return [{"error": (f"You.com search HTTP error {status}: {e!s}")}]
         except requests.exceptions.RequestException as e:
             logger.warning(f"You.com search request failed: {e!s}")
             return [{"error": f"You.com search request failed: {e!s}"}]
