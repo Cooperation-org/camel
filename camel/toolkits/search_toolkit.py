@@ -871,15 +871,18 @@ class SearchToolkit(BaseToolkit):
             )
 
             if response.status_code != 200:
+                body = response.text[:500] + (
+                    "..." if len(response.text) > 500 else ""
+                )
                 logger.warning(
                     "You.com search returned HTTP "
-                    f"{response.status_code}: {response.text}"
+                    f"{response.status_code}: {body}"
                 )
                 return [
                     {
                         "error": (
                             f"You.com API failed with status "
-                            f"{response.status_code}: {response.text}"
+                            f"{response.status_code}: {body}"
                         )
                     }
                 ]
