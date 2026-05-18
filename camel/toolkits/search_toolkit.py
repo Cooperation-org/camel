@@ -787,6 +787,133 @@ class SearchToolkit(BaseToolkit):
         except Exception as e:
             return [{"error": f"An unexpected error occurred: {e!s}"}]
 
+    @api_keys_required([(None, 'YOU_API_KEY')])
+    def search_you(
+        self,
+        query: str,
+        number_of_result_pages: int = 10,
+        country: Optional[str] = None,
+        search_lang: Optional[str] = None,
+    ) -> List[Dict[str, Any]]:
+        r"""Use the You.com Search API to search information for the
+        given query.
+
+        You.com (https://you.com) provides a web search API that returns
+        relevant results including titles, descriptions, snippets, and
+        URLs. The API exposes optional locale parameters that make it
+        well suited to multilingual and region-specific searches.
+
+        Args:
+            query (str): The search query string.
+            number_of_result_pages (int): The number of result pages to
+                retrieve. Adjust this based on your task - use fewer
+                results for focused searches and more for comprehensive
+                searches. (default: :obj:`10`)
+            country (Optional[str]): ISO-3166 alpha-2 country code used
+                to bias results toward a specific market (e.g.
+                ``"US"``, ``"JP"``, ``"SA"``). When ``None`` the API
+                default is used. (default: :obj:`None`)
+            search_lang (Optional[str]): BCP-47 language tag used to
+                bias results toward a specific language (e.g. ``"en"``,
+                ``"ja"``, ``"ar"``). When ``None`` the API default is
+                used. (default: :obj:`None`)
+
+                Examples for multilingual searches::
+
+                    # Arabic-language results biased to Saudi Arabia.
+                    toolkit.search_you(
+                        query="ما هي أحدث أخبار التقنية؟",
+                        country="SA",
+                        search_lang="ar",
+                    )
+
+                    # Japanese-language results biased to Japan.
+                    toolkit.search_you(
+                        query="生成AIの最新動向",
+                        country="JP",
+                        search_lang="ja",
+                    )
+
+        Returns:
+            List[Dict[str, Any]]: A list of dictionaries representing
+                search results. Each dictionary contains:
+
+                - 'result_id' (int): The result's index (1-based).
+                - 'title' (str): The title of the result.
+                - 'description' (str): A brief description of the
+                  result.
+                - 'long_description' (str): Concatenated snippets that
+                  provide longer-form context for the result.
+                - 'url' (str): The URL of the result.
+
+                On failure a single-element list ``[{"error": "..."}]``
+                is returned.
+        """
+        YOU_API_KEY = os.environ.get("YOU_API_KEY")
+
+        url = "https://ydc-index.io/v1/search"
+        headers = {"X-API-Key": YOU_API_KEY}
+        params: Dict[str, Any] = {
+            "query": query,
+            "count": number_of_result_pages,
+        }
+        if country is not None:
+            params["country"] = country
+        if search_lang is not None:
+            params["search_lang"] = search_lang
+
+        try:
+            response = requests.get(
+                url,
+                headers=headers,
+                params=params,
+                timeout=self.timeout,
+            )
+
+            if response.status_code != 200:
+                body = response.text[:500] + (
+                    "..." if len(response.text) > 500 else ""
+                )
+                logger.warning(
+                    "You.com search returned HTTP "
+                    f"{response.status_code}: {body}"
+                )
+                return [
+                    {
+                        "error": (
+                            f"You.com API failed with status "
+                            f"{response.status_code}: {body}"
+                        )
+                    }
+                ]
+
+            web_results = response.json().get("results", {}).get("web", [])
+        except requests.exceptions.Timeout as e:
+            logger.warning(f"You.com search timed out: {e!s}")
+            return [{"error": f"You.com search timed out: {e!s}"}]
+        except requests.exceptions.RequestException as e:
+            logger.warning(f"You.com search request failed: {e!s}")
+            return [{"error": f"You.com search request failed: {e!s}"}]
+        except Exception as e:
+            logger.warning(f"Unexpected error during You.com search: {e!s}")
+            return [
+                {"error": (f"Unexpected error during You.com search: {e!s}")}
+            ]
+
+        results: List[Dict[str, Any]] = []
+        for idx, item in enumerate(web_results, 1):
+            snippets = item.get("snippets") or []
+            results.append(
+                {
+                    "result_id": idx,
+                    "title": item.get("title", ""),
+                    "description": item.get("description", ""),
+                    "long_description": "\n".join(snippets),
+                    "url": item.get("url", ""),
+                }
+            )
+        return results
+
     @api_keys_required([(None, 'BOCHA_API_KEY')])
     def search_bocha(
         self,
@@ -1680,6 +1807,7 @@ class SearchToolkit(BaseToolkit):
             FunctionTool(self.search_google),
             FunctionTool(self.search_duckduckgo),
             FunctionTool(self.search_tavily),
+            FunctionTool(self.search_you),
             FunctionTool(self.search_brave),
             FunctionTool(self.search_bocha),
             FunctionTool(self.search_baidu),
