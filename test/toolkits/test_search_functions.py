@@ -1361,6 +1361,20 @@ def test_search_you_timeout(mock_get, search_toolkit):
 
 
 @patch('requests.get')
+def test_search_you_connection_error(mock_get, search_toolkit):
+    """Test non-Timeout RequestException handling in You.com search."""
+    mock_get.side_effect = requests.exceptions.ConnectionError("network down")
+
+    with patch.dict(os.environ, {'YOU_API_KEY': 'fake_key'}):
+        result = search_toolkit.search_you(query="test")
+
+    assert isinstance(result, list)
+    assert len(result) == 1
+    assert "error" in result[0]
+    assert "request failed" in result[0]["error"]
+
+
+@patch('requests.get')
 def test_search_you_multilingual_params_propagated(mock_get, search_toolkit):
     """Test country and search_lang are forwarded to the API call."""
     mock_response = MagicMock()
